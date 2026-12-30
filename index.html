@@ -325,6 +325,13 @@
     .compare-table th, .compare-table td { padding: 11px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
     .compare-table th { color: var(--blue); }
     .compare-table td:first-child { color: var(--muted); }
+    .compare-selectors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+    .compare-picker { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .compare-picker-control { position: relative; display: block; }
+    .compare-picker-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--blue); pointer-events: none; }
+    .compare-picker select { width: 100%; min-width: 0; min-height: 42px; padding: 8px 28px 8px 37px; border: 1px solid #33475c; border-radius: 9px; background: #0c1724; color: var(--ink); font: inherit; cursor: pointer; }
+    .compare-picker select:hover { border-color: var(--blue); }
+    @media (max-width: 650px) { .compare-selectors { grid-template-columns: 1fr; } }
     .chart-tooltip { position: fixed; z-index: 25; pointer-events: none; max-width: 260px; padding: 8px 11px; color: var(--ink); background: #172e3e; border: 1px solid #4b8b8b; border-radius: 9px; box-shadow: var(--shadow); font-size: 12px; white-space: pre-line; }
     #rankingGraph circle:focus { stroke: white; stroke-width: 3; outline: none; }
     .rating-badge { display: inline-block; margin-top: 5px; padding: 2px 6px; border-radius: 5px; background: #173b40; color: #84efdc; font-size: 10px; font-weight: 700; }
@@ -539,7 +546,27 @@
 
       <section class="panel viz-panel" id="comparison" aria-labelledby="compareHeading">
         <div class="eyebrow">Engine library</div><h2 id="compareHeading">Side-by-side comparison</h2>
-        <p class="map-help">Add up to three engines from their detail panels.</p>
+        <p class="map-help">Choose up to three engines below. Change any selection to update the table instantly.</p>
+        <div class="compare-selectors" id="compareSelectors">
+          <label class="compare-picker">Engine 1
+            <span class="compare-picker-control">
+              <svg class="compare-picker-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6m9 3h-6m-3 9v-6m-9-3h6"/></svg>
+              <select id="compareSlot0"><option value="">Choose an engine</option></select>
+            </span>
+          </label>
+          <label class="compare-picker">Engine 2
+            <span class="compare-picker-control">
+              <svg class="compare-picker-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6m9 3h-6m-3 9v-6m-9-3h6"/></svg>
+              <select id="compareSlot1"><option value="">Choose an engine</option></select>
+            </span>
+          </label>
+          <label class="compare-picker">Engine 3 · optional
+            <span class="compare-picker-control">
+              <svg class="compare-picker-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6m9 3h-6m-3 9v-6m-9-3h6"/></svg>
+              <select id="compareSlot2"><option value="">Choose an engine</option></select>
+            </span>
+          </label>
+        </div>
         <div id="compareTable" class="compare-table"></div>
       </section>
       <section class="panel viz-panel" id="rankings" aria-labelledby="rankHeading">
@@ -2252,10 +2279,41 @@
     function comparisonRows() {
       return compared.map((id)=>allEngines().find((e)=>e.id===id)).filter(Boolean);
     }
+    let compareSlots = [null,null,null];
+    function renderCompareSelectors() {
+      const engines=allEngines().slice().sort((a,b)=>a.name.localeCompare(b.name));
+      const validIds=new Set(engines.map((e)=>e.id));
+      const validCompared=[...new Set(compared.filter((id)=>validIds.has(id)))].slice(0,3);
+      if(compareSlots.filter(Boolean).join("|")!==validCompared.join("|")) {
+        compareSlots=[...validCompared,null,null,null].slice(0,3);
+      }
+      compared=validCompared;
+      compareSlots.forEach((chosen,index)=>{
+        const select=$("compareSlot"+index);
+        select.innerHTML='<option value="">Choose an engine</option>'+engines.map((e)=>
+          '<option value="'+escapeHtml(e.id)+'"'+
+          (e.id!==chosen && compareSlots.includes(e.id)?' disabled':'')+'>'+
+          escapeHtml(e.name+" · "+e.manufacturer)+'</option>'
+        ).join("");
+        select.value=chosen||"";
+      });
+    }
+    [0,1,2].forEach((index)=>{
+      $("compareSlot"+index).addEventListener("change",(event)=>{
+        const id=event.target.value;
+        if(id && compareSlots.some((value,i)=>i!==index && value===id)) return;
+        compareSlots[index]=id||null;
+        compared=compareSlots.filter(Boolean);
+        savePreference("atlas-compare-v1",compared);
+        renderComparisons();
+        renderLibraryActions();
+      });
+    });
     function renderComparisons() {
+      renderCompareSelectors();
       const engines=comparisonRows();
       if(!engines.length) {
-        $("compareTable").innerHTML='<p class="map-help">Select an engine and choose Compare engine to start.</p>';
+        $("compareTable").innerHTML='<p class="map-help">Choose engines above to see their comparison here.</p>';
         return;
       }
       const cells=(fn)=>engines.map((e)=>'<td>'+escapeHtml(fn(e))+'</td>').join("");
